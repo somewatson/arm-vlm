@@ -16,6 +16,8 @@ It works now. Over a day and a half of benchmarks I took the server from **9.3 t
 
 **Setup:** [Qwen3.6-35B-A3B](https://huggingface.co/unsloth/Qwen3.6-35B-A3B-GGUF) at Q8_0 with its F16 vision projector, served by llama.cpp `llama-server` v1.1.0 built natively for N1, in Docker Compose. The LLM runs entirely on the CPU. Only the vision encoder goes to the small GPU.
 
+**Code:** every file from this post (Dockerfiles, compose files, `start.sh`, the benchmark and smoke-test scripts, and `.env` templates for both machines) is on GitHub at [somewatson/arm-vlm](https://github.com/somewatson/arm-vlm).
+
 ---
 
 ## TL;DR: the essential list
@@ -316,6 +318,8 @@ The server is the "long context" vision lane for my opencode setup. A few things
 That's on one socket of an Ampere Altra, with a 6 GB GPU doing only the vision encoder, 128K tokens per request and Q8_0 weights. It's not fast next to a big GPU, but it's a real, useful vision model on hardware that otherwise sat idle, and it leaves the other socket free.
 
 If you have an N1 box, the short version is: pin everything to one NUMA node, keep 64 threads, turn on MTP and THP `always`, use the F16 projector, and if you have any small GPU, give it the vision encoder with `--device none`.
+
+The complete setup is at [github.com/somewatson/arm-vlm](https://github.com/somewatson/arm-vlm).
 
 ---
 
