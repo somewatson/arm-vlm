@@ -1,0 +1,27 @@
+# Overlay: vision encoder on a small NVIDIA GPU, LLM stays on the CPU.
+# Turn it on by adding this line to .env (then ./up.sh as usual):
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.cuda.yml
+# Remove the line to go back to CPU-only.
+#
+# The GPU may sit on a different NUMA node than the LLM. That's fine: an image
+# crosses the socket link once (a few MB of pixels in, a few MB of embeddings
+# out), not per token.
+
+services:
+  vlm:
+    build:
+      dockerfile: Dockerfile.cuda
+      args:
+        CUDA_ARCH: "${CUDA_ARCH:-86}"           # e.g. 86 = Ampere (RTX A2000), 61 = Pascal (Quadro P4000)
+        CUDA_VERSION: "${CUDA_VERSION:-13.0.3}" # 12.9.1 for Pascal (CUDA 13 dropped it)
+    image: arm-vlm/llama-server:v1.1.0-cuda
+    environment:
+      MMPROJ_DEVICE: CUDA0          # read by start.sh
+      CUDA_DEVICE_ORDER: PCI_BUS_ID
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${CUDA_DEVICE_ID:-0}"]   # nvidia-smi index of the GPU to use
+              capabilities: [gpu]

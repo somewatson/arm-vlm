@@ -1,0 +1,41 @@
+name: arm-vlm
+
+# One llama-server on ONE NUMA node of a Neoverse-N1 box.
+# Why one node: at load, llama.cpp repacks the weights (Q8_0 -> 4x4 dotprod
+# layout) into a new buffer, and that buffer lands on the node that did the
+# load. Threads on the other socket then read every weight across the slow
+# socket-to-socket link. ./bench.sh measures one node vs both on your box.
+
+services:
+  vlm:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: arm-vlm/llama-server:v1.1.0      # bench.sh runs this same image
+    network_mode: host                      # serves on :PORT from .env (default 8088)
+    env_file:
+      - .env
+    # Must hold every CPU of NUMA_NODE in .env (numactl -H):
+    # e.g. 2x80-core Altra: node0 = 0-79, node1 = 80-159. Compose reads VLM_CPUSET from .env.
+    cpuset: "${VLM_CPUSET:-0-79}"
+    ulimits:
+      memlock: -1                           # --load-mode mmap+mlock
+      stack: 67108864
+    # numactl --membind needs mbind/set_mempolicy, which Docker's default
+    # seccomp profile allows only with SYS_NICE. No seccomp=unconfined, no ptrace.
+    cap_add:
+      - SYS_NICE
+    stop_grace_period: 60s
+    restart: unless-stopped
+    volumes:
+      - ./start.sh:/app/start.sh:ro         # edit start.sh without rebuilding
+      - ./models:/models:ro
+      - /etc/localtime:/etc/localtime:ro
+      - /etc/timezone:/etc/timezone:ro
+    healthcheck:
+      # /health needs no API key
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:$${PORT:-8088}/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15m                     # 37 GB read + repack takes a few minutes

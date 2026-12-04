@@ -1,0 +1,48 @@
+# arm-vlm/Dockerfile.cuda
+# Same llama.cpp v1.1.0 server, plus the CUDA backend, so the vision encoder
+# (mmproj) runs on a small NVIDIA GPU while the LLM stays on the N1 CPU (start.sh
+# passes --device none --mmproj-device CUDA0 when MMPROJ_DEVICE is set).
+
+# CUDA toolkit version. 13.0.3 for Turing and newer (tested on an RTX A2000 with
+# driver 580). Pascal cards (e.g. Quadro P4000, sm_61) can't be built with CUDA
+# 13, so set CUDA_VERSION=12.9.1 and CUDA_ARCH=61 in .env. 12.9 runs on driver 580.
+ARG CUDA_VERSION=13.0.3
+
+# ── Build stage ────────────────────────────────────────────────────────────
+FROM nvidia/cuda:${CUDA_VERSION}-devel-ubuntu24.04 AS build
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git ca-certificates cmake ninja-build g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+ARG LLAMA_CPP_TAG=v1.1.0
+# GPU arch (86 = Ampere, 61 = Pascal). docker-compose.cuda.yml passes CUDA_ARCH from .env.
+ARG CUDA_ARCH=86
+# GGML_NATIVE: CPU kernels for the N1 (build on the N1 box). allow-shlib-undefined:
+# libcuda.so comes from the host driver at run time, not from this image.
+RUN git clone --depth 1 --branch ${LLAMA_CPP_TAG} https://github.com/ggml-org/llama.cpp \
+    && cmake -B /build -S llama.cpp -G Ninja \
+       -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/opt/llama \
+       -DGGML_NATIVE=ON -DGGML_LTO=ON \
+       -DGGML_CUDA=ON -DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCH} \
+       -DCMAKE_EXE_LINKER_FLAGS=-Wl,--allow-shlib-undefined \
+       -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF \
+    && cmake --build /build -j$(nproc) \
+    && cmake --install /build
+
+# ── Runtime stage ──────────────────────────────────────────────────────────
+FROM nvidia/cuda:${CUDA_VERSION}-runtime-ubuntu24.04
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        numactl libgomp1 libatomic1 curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /opt/llama/ /opt/llama/
+ENV PATH=/opt/llama/bin:$PATH
+RUN echo /opt/llama/lib > /etc/ld.so.conf.d/llama.conf && ldconfig
+
+COPY start.sh .
+RUN chmod +x start.sh
+
+ENTRYPOINT ["/app/start.sh"]
