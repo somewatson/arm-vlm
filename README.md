@@ -125,7 +125,7 @@ Benchmark with the server stopped: `docker compose stop vlm && ./bench.sh && ./u
 
 ## Author
 
-Written by **Some Watson**: [somewatson.com](https://somewatson.com) · [GitHub](https://github.com/somewatson) · [Twitch](https://twitch.tv/somewatson). The full story, including what went wrong along the way, is in the [blog post](docs/blog-post.md).
+Written by **Some Watson**: [somewatson.com](https://somewatson.com) · [GitHub](https://github.com/somewatson) · [Twitch](https://twitch.tv/somewatson). The full story, including what went wrong along the way, is in the [blog post](https://somewatson.com/blog/post.html?p=2026-12-04/llama-cpp-vision-neoverse-n1).
 
 Debugging, benchmarking plans and first drafts were done with help from Claude, Anthropic's AI assistant. The hardware, the experiments and every benchmark run are mine.
 
